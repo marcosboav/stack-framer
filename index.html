@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>STACK — Aprende Layout no Framer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0d0d0d; --canvas:#1c1c1c; --panel:#191919;
+  --field:#2b2b2b; --field-hi:#3a3a3a; --line:#2e2e2e;
+  --ink:#eeeeee; --ink-2:#999999; --ink-3:#666666;
+  --blue:#0099ff; --green:#2ecc71; --amber:#f5a623; --radius:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:13px;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+button{font-family:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select{font-family:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+.screen{display:none}
+.screen.on{display:block}
+
+/* ---------- start ---------- */
+.start{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 20px;gap:26px}
+.mark{display:flex;align-items:center;gap:12px}
+.mark svg{width:32px;height:32px}
+.mark h1{font-size:30px;font-weight:700;letter-spacing:-.03em}
+.tag{color:var(--ink-2);font-size:14px;max-width:350px;text-align:center;line-height:1.55}
+.tag b{color:var(--ink);font-weight:600}
+.card{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.field label{display:block;font-size:11px;color:var(--ink-2);margin-bottom:6px;font-weight:500}
+.field input{width:100%;background:var(--field);border:1px solid transparent;border-radius:var(--radius);padding:11px 12px;font-size:14px}
+.field input:focus{border-color:var(--blue);outline:none}
+.btn-primary{background:var(--blue);color:#fff;font-weight:600;font-size:14px;padding:12px;border-radius:var(--radius);width:100%;transition:filter .15s}
+.btn-primary:hover{filter:brightness(1.12)}
+.btn-primary:disabled{opacity:.35;cursor:not-allowed}
+.hint{font-size:11px;color:var(--ink-3);text-align:center;line-height:1.5;max-width:320px}
+
+/* ---------- game ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;
+  border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:20}
+.who{font-size:12px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who b{color:var(--ink);font-weight:600}
+.score{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.score span{color:var(--ink-3);font-weight:500}
+.dots{display:flex;gap:4px;padding:10px 16px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none}
+.dots::-webkit-scrollbar{display:none}
+.dot{min-width:22px;height:22px;border-radius:6px;background:var(--field);font-size:10px;font-weight:600;
+  color:var(--ink-3);display:grid;place-items:center;flex:none}
+.dot.done{background:rgba(46,204,113,.18);color:var(--green)}
+.dot.skip{background:rgba(245,166,35,.16);color:var(--amber)}
+.dot.now{box-shadow:inset 0 0 0 1.5px var(--blue);color:var(--ink)}
+.work{display:grid;grid-template-columns:1fr}
+@media(min-width:920px){.work{grid-template-columns:1fr 304px;align-items:start}}
+.stage{padding:16px 16px 4px}
+.brief{margin-bottom:26px}
+.brief .lv{font-size:11px;color:var(--blue);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.brief h2{font-size:17px;font-weight:600;margin:4px 0 6px;letter-spacing:-.01em}
+.brief p{color:var(--ink-2);line-height:1.6;font-size:13px;max-width:52ch}
+
+/* fixed 460x345 coordinate space, scaled to fit */
+.scaler{position:relative;width:100%;max-width:520px;margin:0 auto}
+.frame-label{position:absolute;top:-17px;left:0;font-size:10px;color:var(--blue);font-weight:500}
+.frame{width:460px;height:345px;position:relative;background:var(--canvas);border-radius:10px;
+  overflow:hidden;box-shadow:0 0 0 1px var(--line);transform-origin:top left}
+.layer{position:absolute;inset:0;display:flex}
+.u,.stk{flex:none;position:relative}
+.u{border-radius:6px;overflow:hidden}
+.play .u{background:#303030;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.play .u,.play .stk{transition:all .3s cubic-bezier(.2,.8,.2,1)}
+.play .u.win{box-shadow:0 0 0 1.5px var(--green)}
+.ghost .u{border:1.5px dashed #4d4d4d;background:transparent}
+.pick .u,.pick .stk{cursor:pointer}
+.play .u.sel{box-shadow:0 0 0 2px var(--blue)}
+.play .stk.nest{outline:1px dashed rgba(0,153,255,.4);outline-offset:2px;border-radius:4px}
+.play .stk.nest.sel{outline:2px solid var(--blue)}
+.u i{position:absolute;display:block;background:#4d4d4d;border-radius:2px}
+.ghost .u i{display:none}
+.u.k-avatar i.a{width:14px;height:14px;border-radius:50%;left:9px;top:9px;background:var(--blue)}
+.u.k-avatar i.b{height:4px;left:30px;top:11px;right:10px}
+.u.k-avatar i.c{height:4px;left:30px;top:21px;right:22px}
+.play .u.k-button{background:var(--blue)}
+.u.k-button i.a{height:5px;left:14px;right:14px;top:50%;margin-top:-2.5px;background:rgba(255,255,255,.9)}
+.u.k-button i.b,.u.k-button i.c{display:none}
+.u.k-image i.a{inset:7px;border-radius:4px;background:linear-gradient(135deg,#3f3f3f,#585858)}
+.u.k-image i.b,.u.k-image i.c{display:none}
+.u.k-text i{height:4px;left:10px;right:10px}
+.u.k-text i.a{top:11px}
+.u.k-text i.b{top:22px;right:26px}
+.u.k-text i.c{top:33px;right:16px}
+.u.k-line i.a{top:50%;margin-top:-2px;left:0;right:0;height:100%;border-radius:3px;background:#4a4a4a}
+.u.k-line i.b,.u.k-line i.c{display:none}
+.play .u.k-line{background:transparent;box-shadow:none}
+
+/* ---------- inspector ---------- */
+.insp{background:var(--panel);border-top:1px solid var(--line);padding:14px 16px 28px;margin-top:18px}
+@media(min-width:920px){.insp{border-top:0;border-left:1px solid var(--line);margin-top:0;min-height:calc(100dvh - 92px)}}
+.sec{font-size:12px;font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sec em{font-style:normal;font-size:10px;color:var(--ink-3);font-weight:500}
+.sec .mini{font-size:10px;color:var(--ink-2);background:var(--field);padding:4px 8px;border-radius:6px;font-weight:500}
+.sec .mini:hover{background:var(--field-hi)}
+.layers{background:#141414;border:1px solid var(--line);border-radius:var(--radius);padding:4px;margin-bottom:8px}
+.ly{display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:5px;width:100%;font-size:11.5px;color:var(--ink-2);text-align:left}
+.ly:hover{background:#1e1e1e}
+.ly.sel{background:rgba(0,153,255,.16);color:var(--ink)}
+.ly svg{width:12px;height:12px;flex:none;opacity:.8}
+.ly .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grpbtns{display:flex;gap:6px;margin-bottom:14px}
+.grpbtns button{flex:1;height:30px;border-radius:var(--radius);background:var(--field);font-size:11.5px;font-weight:600}
+.grpbtns button:hover:not(:disabled){background:var(--field-hi)}
+.grpbtns button:disabled{opacity:.3;cursor:not-allowed}
+.grpbtns .go{background:var(--blue);color:#fff}
+.grpbtns .go:hover:not(:disabled){background:var(--blue);filter:brightness(1.12)}
+.tip{font-size:10.5px;color:var(--ink-3);line-height:1.5;margin:-8px 0 14px}
+
+.row{display:grid;grid-template-columns:74px 1fr;align-items:center;gap:8px;margin-bottom:8px;min-height:28px}
+.row>label{font-size:11px;color:var(--ink-2);display:flex;align-items:center;gap:5px}
+.row.locked{opacity:.3;pointer-events:none}
+.plus{color:var(--ink-3);font-size:11px;line-height:1}
+.seg{display:flex;background:var(--field);border-radius:var(--radius);padding:2px;gap:2px}
+.seg button{flex:1;height:24px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:500;color:var(--ink-2)}
+.seg button.sel{background:var(--field-hi);color:var(--ink)}
+.seg button svg{width:13px;height:13px;display:block}
+.sel-wrap{position:relative}
+select{width:100%;height:28px;background:var(--field);border:0;border-radius:var(--radius);
+  padding:0 26px 0 10px;font-size:11.5px;appearance:none;-webkit-appearance:none;cursor:pointer}
+.sel-wrap::after{content:"";position:absolute;right:10px;top:12px;border-left:4px solid transparent;
+  border-right:4px solid transparent;border-top:4px solid var(--ink-2);pointer-events:none}
+.num{width:100%;height:28px;background:var(--field);border:0;border-radius:var(--radius);padding:0 10px;
+  font-size:11.5px;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.num::-webkit-outer-spin-button,.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.gaprow{display:grid;grid-template-columns:58px 1fr;gap:8px;align-items:center}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:2px;background:var(--field-hi)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--ink);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:var(--ink);cursor:pointer}
+.padbox{display:flex;flex-direction:column;gap:6px}
+.padtop{display:grid;grid-template-columns:1fr 28px;gap:6px}
+.linkbtn{height:28px;border-radius:var(--radius);background:var(--field);display:grid;place-items:center;color:var(--ink-2)}
+.linkbtn.sel{background:var(--field-hi);color:var(--ink)}
+.linkbtn svg{width:13px;height:13px}
+.pad4{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.pad4 .cell{display:flex;flex-direction:column;gap:3px;align-items:center}
+.pad4 .cell span{font-size:9px;color:var(--ink-3)}
+.pad4 .num{text-align:center;padding:0 2px}
+.divider{height:1px;background:var(--line);margin:14px 0}
+
+.acts{display:flex;gap:8px;margin-top:18px}
+.acts button{flex:1;height:36px;border-radius:var(--radius);font-size:12.5px;font-weight:600;background:var(--field);transition:background .15s}
+.acts button:hover:not(:disabled){background:var(--field-hi)}
+.acts .check{background:var(--blue);color:#fff}
+.acts .check:hover:not(:disabled){background:var(--blue);filter:brightness(1.12)}
+.acts .next{background:var(--green);color:#08240f}
+.acts .next:hover:not(:disabled){background:var(--green);filter:brightness(1.08)}
+.acts button:disabled{opacity:.3;cursor:not-allowed}
+.acts .arrow{flex:0 0 42px;font-size:15px}
+.msg{margin-top:12px;font-size:12px;line-height:1.55;border-radius:var(--radius);padding:10px 12px;display:none}
+.msg.on{display:block}
+.msg.bad{background:rgba(245,166,35,.1);color:#f0b34a}
+.msg.good{background:rgba(46,204,113,.1);color:#63d99a}
+.msg.info{background:rgba(255,255,255,.05);color:var(--ink-2)}
+.reveal{margin-top:12px;display:none}
+.reveal.on{display:block}
+.rt{font-size:10px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.07em;margin:0 0 6px}
+.rt.more{margin-top:10px}
+pre{background:#0f0f0f;border:1px solid var(--line);border-radius:var(--radius);padding:11px 12px;
+  font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11px;line-height:1.75;overflow-x:auto;color:#c9c9c9}
+pre .p{color:#7fb5ff}
+pre .v{color:#c3e88d}
+pre .c{color:#5f6f5f}
+.map{margin-top:10px;font-size:11px;color:var(--ink-2);line-height:1.8}
+.map b{color:var(--ink);font-weight:600}
+.map code{font-family:"JetBrains Mono",monospace;color:#c3e88d;font-size:10.5px}
+
+/* ---------- end ---------- */
+.end{max-width:620px;margin:0 auto;padding:36px 20px 64px}
+.bigscore{text-align:center;margin-bottom:26px}
+.bigscore .n{font-size:66px;font-weight:700;letter-spacing:-.045em;line-height:1}
+.bigscore .l{font-size:12px;color:var(--ink-2);margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:28px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 8px;text-align:center}
+.stat .n{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .l{font-size:10.5px;color:var(--ink-2);margin-top:3px;line-height:1.3}
+.stat.g .n{color:var(--green)}
+.stat.a .n{color:var(--amber)}
+.lb h3{font-size:13px;font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.lb h3 em{font-style:normal;font-size:10px;color:var(--ink-3);font-weight:500;text-align:right}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;font-size:10px;color:var(--ink-3);font-weight:500;text-transform:uppercase;letter-spacing:.06em;padding:0 8px 7px}
+td{padding:9px 8px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+tr.me td{background:rgba(0,153,255,.1)}
+tr.me td:first-child{box-shadow:inset 2px 0 0 var(--blue)}
+td.pts,th.pts{text-align:right}
+td.pts{font-weight:600}
+td.pos{color:var(--ink-3);width:30px}
+.loading{color:var(--ink-3);font-size:12px;padding:14px 0;text-align:center}
+.again{margin-top:24px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="screen on" id="s-start">
+  <div class="start">
+    <div class="mark">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M4 2h16v7h-8l8 7v6h-8l-8-7V2z" fill="#0099ff"/></svg>
+      <h1>STACK</h1>
+    </div>
+    <p class="tag">Encaixa os cartões nos alvos usando só o painel de <b>Layout</b> do Framer. 18 níveis.</p>
+    <div class="card">
+      <div class="field"><label for="f-name">Nome</label>
+        <input id="f-name" type="text" autocomplete="off" placeholder="Ex.: Ana Silva" maxlength="28"></div>
+      <div class="field"><label for="f-class">Número da turma</label>
+        <input id="f-class" type="text" autocomplete="off" placeholder="Ex.: 12" maxlength="10"></div>
+      <button class="btn-primary" id="go" disabled>Começar</button>
+    </div>
+    <p class="hint">Sem registo. O nome e a turma servem só para a classificação.</p>
+  </div>
+</section>
+
+<section class="screen" id="s-game">
+  <div class="top">
+    <div class="who"><b id="t-name"></b> · Turma <span id="t-class"></span></div>
+    <div class="score"><span id="t-solved">0</span><span>/18 · </span><b id="t-score">0</b><span> pts</span></div>
+  </div>
+  <div class="dots" id="dots"></div>
+  <div class="work">
+    <div class="stage">
+      <div class="brief">
+        <div class="lv" id="b-lv"></div>
+        <h2 id="b-title"></h2>
+        <p id="b-text"></p>
+      </div>
+      <div class="scaler" id="scaler">
+        <div class="frame-label">Frame · Desktop</div>
+        <div class="frame" id="frame">
+          <div class="layer ghost" id="ghost"></div>
+          <div class="layer play" id="play"></div>
+        </div>
+      </div>
+    </div>
+    <div class="insp">
+      <div id="tree-panel"></div>
+      <div class="sec"><span>Layout</span><em id="sel-name">Frame</em></div>
+      <div id="controls"></div>
+      <div class="acts" id="acts"></div>
+      <div class="msg" id="msg"></div>
+      <div class="reveal" id="reveal"><div id="rev-body"></div>
+        <div class="map" id="map"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="s-end">
+  <div class="end">
+    <div class="bigscore"><div class="n" id="e-score">0</div><div class="l">pontuação final</div></div>
+    <div class="stats">
+      <div class="stat g"><div class="n" id="e-solved">0</div><div class="l">resolvidos</div></div>
+      <div class="stat a"><div class="n" id="e-skipped">0</div><div class="l">por resolver</div></div>
+      <div class="stat"><div class="n" id="e-tries">0</div><div class="l">tentativas falhadas</div></div>
+    </div>
+    <div class="lb">
+      <h3><span>Classificação</span><em id="lb-mode"></em></h3>
+      <div id="lb-body"><div class="loading">A carregar…</div></div>
+    </div>
+    <button class="btn-primary again" id="a-again">Jogar outra vez</button>
+  </div>
+</section>
+
+<script type="module">
+/* ============================================================
+   1. FIREBASE — cola aqui a config do teu projeto Firebase.
+      Enquanto disser "COLA_AQUI", o jogo corre em modo local
+      (classificação guardada só no dispositivo do aluno).
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "COLA_AQUI",
+  authDomain: "COLA_AQUI",
+  projectId: "COLA_AQUI",
+  storageBucket: "COLA_AQUI",
+  messagingSenderId: "COLA_AQUI",
+  appId: "COLA_AQUI"
+};
+
+let db=null, fs=null;
+if(!String(firebaseConfig.apiKey).startsWith("COLA_AQUI")){
+  try{
+    const {initializeApp}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+    fs=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+    db=fs.getFirestore(initializeApp(firebaseConfig));
+  }catch(e){console.warn("Firebase indisponível — modo local.",e);db=null;}
+}
+
+/* ============================================================
+   2. NÍVEIS
+   ============================================================ */
+const D={dir:"h",dist:"start",align:"start",wrap:false,gap:12,pad:[0,0,0,0],w:"fit",h:"fit"};
+const NEW_STACK={dir:"h",dist:"start",align:"start",wrap:false,gap:10,pad:[0,0,0,0],w:"fit",h:"fit"};
+const C=(k,w,h,name)=>({k,w,h,name});
+const av=n=>Array.from({length:n},(_,j)=>C("avatar",120,42,"Card "+(j+1)));
+const sq=(n,s=54)=>Array.from({length:n},(_,j)=>C("image",s,s,"Image "+(j+1)));
+
+const LEVELS=[
+{t:"Direction — a espinha do Stack",
+ d:"Um Stack empilha os filhos numa direção. Agora estão em coluna. Põe-nos em linha para encaixarem nos alvos.",
+ cards:av(3),open:["dir"],init:{dir:"v"},sol:{dir:"h"}},
+
+{t:"Direction — na vertical",
+ d:"Mesma propriedade, outro eixo. Empilha os cartões de cima para baixo.",
+ cards:av(3),open:["dir"],init:{dir:"h"},sol:{dir:"v"}},
+
+{t:"Distribute — ao centro",
+ d:"Distribute reparte o espaço ao longo da direção do Stack. Centra os cartões.",
+ cards:av(3),open:["dist"],init:{dir:"h"},sol:{dir:"h",dist:"center"}},
+
+{t:"Distribute — ao fim",
+ d:"Empurra os cartões para o fim do eixo. Repara que o tamanho deles não muda — só a posição.",
+ cards:av(3),open:["dist"],init:{dir:"h"},sol:{dir:"h",dist:"end"}},
+
+{t:"Space Between",
+ d:"O primeiro encosta ao início, o último ao fim, e o que sobra reparte-se pelo meio. É o que segura quase todos os cabeçalhos.",
+ cards:av(3),open:["dist"],init:{dir:"h"},sol:{dir:"h",dist:"space-between"}},
+
+{t:"Around vs Evenly",
+ d:"Aqui todos os intervalos são exatamente iguais, incluindo os das pontas. Só uma das opções faz isso — a outra dá meia margem nas pontas.",
+ cards:av(3),open:["dist"],init:{dir:"h",dist:"space-between"},sol:{dir:"h",dist:"space-evenly"}},
+
+{t:"Align — o outro eixo",
+ d:"Distribute trabalha na direção do Stack; Align trabalha na perpendicular. Centra os cartões na vertical.",
+ cards:[C("text",96,92,"Bloco 1"),C("text",96,58,"Bloco 2"),C("text",96,112,"Bloco 3")],open:["align"],
+ init:{dir:"h",dist:"center",gap:14},sol:{dir:"h",dist:"center",gap:14,align:"center"}},
+
+{t:"Align — assentar em baixo",
+ d:"Alinha as bases, como objetos pousados numa prateleira. Alturas diferentes, mesma linha de assentamento.",
+ cards:[C("text",96,92,"Bloco 1"),C("text",96,58,"Bloco 2"),C("text",96,112,"Bloco 3")],open:["align"],
+ init:{dir:"h",dist:"center",gap:14},sol:{dir:"h",dist:"center",gap:14,align:"end"}},
+
+{t:"As três juntas",
+ d:"Direction, Distribute e Align ao mesmo tempo: em linha, centrado nos dois eixos. É o combo que resolve a maior parte dos layouts reais.",
+ cards:[C("avatar",112,44,"Card"),C("button",92,44,"Botão"),C("avatar",112,44,"Card")],open:["dir","dist","align"],
+ init:{dir:"v",gap:14},sol:{dir:"h",gap:14,dist:"center",align:"center"}},
+
+{t:"Vertical + Align à direita",
+ d:"Num Stack vertical, Align passa a ser esquerda / centro / direita. Encosta a coluna à direita.",
+ cards:[C("button",92,38,"Botão 1"),C("button",132,38,"Botão 2"),C("button",108,38,"Botão 3")],open:["dir","align"],
+ init:{dir:"h",gap:12},sol:{dir:"v",gap:12,align:"end"}},
+
+{t:"Gap — respiração entre filhos",
+ d:"Gap é o espaço entre os filhos, e só entre eles. Sobe até os cartões assentarem nos alvos: procura o 40.",
+ cards:av(3),open:["gap"],
+ init:{dir:"h",dist:"center",align:"center",gap:0},sol:{dir:"h",dist:"center",align:"center",gap:40}},
+
+{t:"Gap + Distribute",
+ d:"Gap define o mínimo entre filhos; Distribute decide onde fica o que sobra. Gap a 24 e tudo encostado ao fim.",
+ cards:av(3),open:["gap","dist"],
+ init:{dir:"h",align:"center",gap:0},sol:{dir:"h",align:"center",gap:24,dist:"end"}},
+
+{t:"Padding — a margem por dentro",
+ d:"Padding afasta o conteúdo das paredes do Stack, por dentro. É a moldura de um quadro: come área, não empurra o quadro. Põe 40 a toda a volta.",
+ cards:sq(3),open:["pad"],
+ init:{dir:"h",dist:"space-between",gap:0},sol:{dir:"h",dist:"space-between",gap:0,pad:[40,40,40,40]}},
+
+{t:"Padding lado a lado",
+ d:"Abre o cadeado para dar valores diferentes a cada lado. Precisas de 60 em cima e 32 à esquerda — os outros ficam a zero.",
+ cards:sq(2),open:["pad"],
+ init:{dir:"h",gap:16},sol:{dir:"h",gap:16,pad:[60,0,0,32]}},
+
+{t:"Wrap — quando não cabe",
+ d:"Oito cartões não cabem numa linha. Com Wrap a Yes o Stack parte para a linha seguinte em vez de deixar tudo a transbordar.",
+ cards:sq(8,62),open:["wrap"],
+ init:{dir:"h",gap:10},sol:{dir:"h",gap:10,wrap:true}},
+
+{t:"Wrap + Gap + Distribute",
+ d:"Uma grelha improvisada: sete cartões, quebra de linha, 16 de gap e tudo centrado nos dois eixos.",
+ cards:sq(7,64),open:["wrap","gap","dist","align"],
+ init:{dir:"h",gap:0},sol:{dir:"h",gap:16,dist:"center",align:"center",wrap:true}},
+
+/* ---- níveis com stacks aninhadas ---- */
+{t:"Um Stack dentro de outro",
+ d:"Um Stack só sabe empilhar numa direção. Num Stack vertical, o ícone e o título caem um por baixo do outro — e não há propriedade que resolva isso. A saída é agrupar os dois num Stack próprio, horizontal, dentro do Stack de fora. Seleciona as duas camadas, carrega em Stack selection e trata do resto no painel.",
+ nested:true,
+ cards:[C("image",36,36,"Icon"),C("text",150,26,"Title"),C("line",340,10,"Texto"),C("line",300,10,"Texto")],
+ open:["dir","dist","align","gap"],
+ init:{dir:"v",gap:14,pad:[32,32,32,32]},
+ tree:{props:{dir:"v",gap:14,pad:[32,32,32,32]},
+       kids:[{name:"Header",stack:{dir:"h",align:"center",gap:16},kids:[0,1]},2,3]}},
+
+{t:"Dois grupos, um por cima do outro",
+ d:"Cinco camadas, duas famílias: três linhas empilhadas em cima à esquerda e dois botões lado a lado em baixo, um em cada ponta. Um Stack sozinho nunca faz as duas coisas. Precisas de dois grupos e de decidir a largura do grupo de baixo — um Stack em Fit encolhe até ao conteúdo, em Fill ocupa a largura toda do pai.",
+ nested:true,
+ cards:[C("line",150,10,"Linha 1"),C("line",110,10,"Linha 2"),C("line",130,10,"Linha 3"),
+        C("button",88,34,"Botão A"),C("button",72,34,"Botão B")],
+ open:["dir","dist","align","gap","size","pad"],
+ init:{dir:"v",gap:12,pad:[0,0,0,0]},
+ tree:{props:{dir:"v",dist:"space-between",gap:12,pad:[28,28,28,28]},
+       kids:[{name:"Texto",stack:{dir:"v",align:"start",gap:10},kids:[0,1,2]},
+             {name:"Ações",stack:{dir:"h",dist:"space-between",align:"center",gap:10,w:"fill"},kids:[3,4]}]}}
+];
+
+/* ============================================================
+   3. ÁRVORE
+   ============================================================ */
+let uid=0;
+function newNode(o){ return Object.assign({id:"n"+(++uid)},o); }
+
+/* builds {nodes, root} from a spec; spec kids are card indexes or {stack,kids} */
+function buildTree(L, rootProps, spec){
+  const nodes={};
+  const mk=(kidSpec)=>{
+    if(typeof kidSpec==="number"){
+      const c=L.cards[kidSpec];
+      const n=newNode({kind:"card",ci:kidSpec,k:c.k,w:c.w,h:c.h,name:c.name,props:{...D}});
+      nodes[n.id]=n; return n.id;
+    }
+    const n=newNode({kind:"stack",name:kidSpec.name||"Stack",
+      props:{...NEW_STACK,...(kidSpec.stack||{})},children:[],linked:true});
+    nodes[n.id]=n;
+    n.children=kidSpec.kids.map(mk);
+    return n.id;
+  };
+  const root=newNode({kind:"stack",name:"Frame",root:true,
+    props:{...D,...rootProps},children:[],linked:true});
+  nodes[root.id]=root;
+  root.children=(spec||L.cards.map((_,j)=>j)).map(mk);
+  return {nodes,root:root.id};
+}
+const flatSpec=L=>L.cards.map((_,j)=>j);
+function playerTree(L){ return buildTree(L,L.init,flatSpec(L)); }
+function solutionTree(L){
+  return L.nested ? buildTree(L,L.tree.props,L.tree.kids)
+                  : buildTree(L,{...L.init,...L.sol},flatSpec(L));
+}
+
+/* ============================================================
+   4. ESTADO
+   ============================================================ */
+const BASE=100, PEN=10, FLOOR=30, N=LEVELS.length, FW=460, FH=345;
+let user={name:"",cls:""}, i=0, st=[], sent=false, scale=1;
+
+const $=s=>document.querySelector(s);
+const el=(t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e;};
+const solvedN=()=>st.filter(s=>s.state==="done").length;
+const totalP=()=>st.reduce((a,s)=>a+s.pts,0);
+
+const fName=$("#f-name"), fClass=$("#f-class"), goBtn=$("#go");
+const valid=()=>fName.value.trim().length>1 && fClass.value.trim().length>0;
+[fName,fClass].forEach(f=>{
+  f.addEventListener("input",()=>goBtn.disabled=!valid());
+  f.addEventListener("keydown",e=>{if(e.key==="Enter"&&valid())start();});
+});
+goBtn.addEventListener("click",start);
+
+function freshLevel(L){
+  const t=playerTree(L);
+  return {state:"open",fails:0,pts:0,nodes:t.nodes,root:t.root,sel:[t.root]};
+}
+function start(){
+  user.name=fName.value.trim(); user.cls=fClass.value.trim();
+  $("#t-name").textContent=user.name; $("#t-class").textContent=user.cls;
+  st=LEVELS.map(freshLevel); i=0; sent=false; show("s-game"); render();
+}
+function show(id){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));
+  $("#"+id).classList.add("on"); window.scrollTo(0,0);
+  if(id==="s-game") fit();
+}
+function fit(){
+  const w=$("#scaler").clientWidth||FW;
+  scale=Math.min(1,w/FW);
+  $("#frame").style.transform=`scale(${scale})`;
+  $("#scaler").style.height=(FH*scale)+"px";
+}
+window.addEventListener("resize",()=>{if($("#s-game").classList.contains("on"))fit();});
+
+/* ============================================================
+   5. RENDER DA ÁRVORE
+   ============================================================ */
+function toCss(p){
+  return {
+    display:"flex",
+    flexDirection:p.dir==="h"?"row":"column",
+    justifyContent:{start:"flex-start",center:"center",end:"flex-end",
+      "space-between":"space-between","space-around":"space-around","space-evenly":"space-evenly"}[p.dist],
+    alignItems:{start:"flex-start",center:"center",end:"flex-end"}[p.align],
+    alignContent:{start:"flex-start",center:"center",end:"flex-end"}[p.align],
+    flexWrap:p.wrap?"wrap":"nowrap",
+    gap:p.gap+"px",
+    padding:p.pad.map(v=>v+"px").join(" ")
+  };
+}
+function drawNode(nodes,id,parentProps,ghost,sel){
+  const n=nodes[id];
+  if(n.kind==="card"){
+    const u=el("div","u k-"+n.k);
+    u.dataset.id=id; u.dataset.ci=n.ci;
+    u.style.width=n.w+"px"; u.style.height=n.h+"px"; u.style.flex="none";
+    if(!ghost){
+      ["a","b","c"].forEach(c=>u.appendChild(el("i",c)));
+      if(sel.includes(id)) u.classList.add("sel");
+    }
+    return u;
+  }
+  const s=el("div","stk"+(ghost?"":(n.root?"":" nest"))+((!ghost&&sel.includes(id))?" sel":""));
+  s.dataset.id=id;
+  Object.assign(s.style,toCss(n.props));
+  s.style.flex="none";
+  if(n.root){ s.style.width=FW+"px"; s.style.height=FH+"px"; }
+  else{
+    const pH=parentProps.dir==="h";
+    if(n.props.w==="fill"){ if(pH){s.style.flexGrow=1;s.style.flexBasis=0;} else s.style.alignSelf="stretch"; }
+    if(n.props.h==="fill"){ if(pH) s.style.alignSelf="stretch"; else {s.style.flexGrow=1;s.style.flexBasis=0;} }
+  }
+  n.children.forEach(c=>s.appendChild(drawNode(nodes,c,n.props,ghost,sel)));
+  return s;
+}
+function drawLayer(host,tree,ghost,sel){
+  host.innerHTML="";
+  const r=drawNode(tree.nodes,tree.root,null,ghost,sel||[]);
+  r.style.position="absolute"; r.style.inset="0"; r.style.width=""; r.style.height="";
+  host.appendChild(r);
+}
+
+/* ============================================================
+   6. RENDER GERAL
+   ============================================================ */
+let solCache=null;
+function render(){
+  const L=LEVELS[i], s=st[i];
+  $("#b-lv").textContent=`Nível ${i+1} de ${N}`;
+  $("#b-title").textContent=L.t;
+  $("#b-text").textContent=L.d;
+  solCache=solutionTree(L);
+  drawLayer($("#ghost"),solCache,true);
+  drawLayer($("#play"),{nodes:s.nodes,root:s.root},false,s.sel);
+  $("#play").classList.toggle("pick",!!L.nested && s.state!=="done");
+  if(s.state==="done") $("#play").querySelectorAll(".u").forEach(u=>u.classList.add("win"));
+  fit(); buildTreePanel(); buildControls(); buildActions(); paintDots(); hud();
+  $("#msg").className="msg"; $("#reveal").className="reveal";
+  if(s.state==="done") showWin();
+  else if(s.state==="skip"){
+    const m=$("#msg"); m.className="msg info on";
+    m.textContent="Saltaste este nível — vale 0 pontos. Ainda podes resolvê-lo: mexe nas propriedades e carrega em Verificar.";
+  }
+}
+function repaintPlay(){
+  const s=st[i];
+  drawLayer($("#play"),{nodes:s.nodes,root:s.root},false,s.sel);
+  $("#play").classList.toggle("pick",!!LEVELS[i].nested && s.state!=="done");
+}
+
+/* ---- seleção no canvas ---- */
+$("#play").addEventListener("click",e=>{
+  const L=LEVELS[i], s=st[i];
+  if(!L.nested || s.state==="done") return;
+  const hit=e.target.closest("[data-id]");
+  const id=hit?hit.dataset.id:s.root;
+  pick(id);
+});
+function pick(id){
+  const s=st[i], n=s.nodes[id];
+  if(n.kind==="stack"){ s.sel=[id]; }
+  else{
+    const others=s.sel.filter(x=>s.nodes[x].kind==="card");
+    s.sel = s.sel.includes(id) ? others.filter(x=>x!==id) : [...others,id];
+    if(!s.sel.length) s.sel=[s.root];
+  }
+  repaintPlay(); buildTreePanel(); buildControls();
+}
+
+/* ============================================================
+   7. PAINEL DE CAMADAS + AGRUPAR
+   ============================================================ */
+const ICO={
+  frame:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/></svg>',
+  stack:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke-dasharray="2.6 2"/><rect x="5" y="5" width="2.6" height="6"/><rect x="8.6" y="5" width="2.6" height="6"/></svg>',
+  card:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2.5" y="4" width="11" height="8" rx="1.5"/></svg>'
+};
+function parentOf(nodes,id){
+  return Object.values(nodes).find(n=>n.kind==="stack"&&n.children.includes(id));
+}
+function buildTreePanel(){
+  const L=LEVELS[i], s=st[i], host=$("#tree-panel");
+  host.innerHTML="";
+  if(!L.nested){ $("#sel-name").textContent="Frame"; return; }
+
+  const head=el("div","sec");
+  head.innerHTML="<span>Camadas</span>";
+  const rst=el("button","mini"); rst.textContent="Repor";
+  rst.title="Volta a pôr o nível como estava";
+  rst.addEventListener("click",()=>{
+    const keep={fails:s.fails,state:s.state,pts:s.pts};
+    Object.assign(st[i],freshLevel(L),keep); render();
+  });
+  head.appendChild(rst); host.appendChild(head);
+
+  const box=el("div","layers");
+  const walk=(id,depth)=>{
+    const n=s.nodes[id];
+    const b=el("button","ly"+(s.sel.includes(id)?" sel":""));
+    b.style.paddingLeft=(7+depth*13)+"px";
+    b.innerHTML=(n.root?ICO.frame:n.kind==="stack"?ICO.stack:ICO.card)+`<span class="nm">${esc(n.name)}</span>`;
+    b.addEventListener("click",()=>pick(id));
+    box.appendChild(b);
+    if(n.kind==="stack") n.children.forEach(c=>walk(c,depth+1));
+  };
+  walk(s.root,0); host.appendChild(box);
+
+  const bts=el("div","grpbtns");
+  const canGroup = s.sel.length>=2 && (()=>{
+    const ps=s.sel.map(id=>parentOf(s.nodes,id));
+    return ps.every(p=>p&&p===ps[0]);
+  })();
+  const one=s.sel.length===1?s.nodes[s.sel[0]]:null;
+  const canUngroup = one && one.kind==="stack" && !one.root;
+
+  const g=el("button","go"); g.textContent="Stack selection";
+  g.disabled=!canGroup || s.state==="done";
+  g.addEventListener("click",groupSel);
+  const u=el("button"); u.textContent="Ungroup";
+  u.disabled=!canUngroup || s.state==="done";
+  u.addEventListener("click",ungroupSel);
+  bts.appendChild(g); bts.appendChild(u); host.appendChild(bts);
+
+  const tip=el("div","tip");
+  tip.textContent="Toca em duas ou mais camadas (na lista ou no frame) para as juntares num Stack. Toca num Stack para editares as propriedades dele.";
+  host.appendChild(tip);
+
+  $("#sel-name").textContent = s.sel.length===1 ? s.nodes[s.sel[0]].name : s.sel.length+" camadas";
+}
+function groupSel(){
+  const s=st[i];
+  const p=parentOf(s.nodes,s.sel[0]);
+  const order=p.children.filter(id=>s.sel.includes(id));
+  const at=p.children.indexOf(order[0]);
+  const n=newNode({kind:"stack",name:"Stack",props:{...NEW_STACK},children:order,linked:true});
+  s.nodes[n.id]=n;
+  p.children=p.children.filter(id=>!s.sel.includes(id));
+  p.children.splice(at,0,n.id);
+  s.sel=[n.id];
+  repaintPlay(); buildTreePanel(); buildControls();
+  $("#msg").className="msg";
+}
+function ungroupSel(){
+  const s=st[i], id=s.sel[0], n=s.nodes[id], p=parentOf(s.nodes,id);
+  const at=p.children.indexOf(id);
+  p.children.splice(at,1,...n.children);
+  delete s.nodes[id];
+  s.sel=[s.root];
+  repaintPlay(); buildTreePanel(); buildControls();
+  $("#msg").className="msg";
+}
+
+/* ============================================================
+   8. PAINEL DE PROPRIEDADES
+   ============================================================ */
+const SVG={
+ h:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M5 5.5 2.5 8 5 10.5M11 5.5 13.5 8 11 10.5"/></svg>',
+ v:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v11M5.5 5 8 2.5 10.5 5M5.5 11 8 13.5 10.5 11"/></svg>',
+ at:'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="12" height="1.6" rx=".8"/><rect x="4.4" y="5" width="3" height="7.5" rx=".8"/><rect x="8.6" y="5" width="3" height="4.6" rx=".8"/></svg>',
+ ac:'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="7.2" width="12" height="1.6" rx=".8"/><rect x="4.4" y="2.8" width="3" height="10.4" rx=".8"/><rect x="8.6" y="4.9" width="3" height="6.2" rx=".8"/></svg>',
+ ab:'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="12.4" width="12" height="1.6" rx=".8"/><rect x="4.4" y="3.5" width="3" height="7.5" rx=".8"/><rect x="8.6" y="6.4" width="3" height="4.6" rx=".8"/></svg>',
+ al:'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="1.6" height="12" rx=".8"/><rect x="5" y="4.4" width="7.5" height="3" rx=".8"/><rect x="5" y="8.6" width="4.6" height="3" rx=".8"/></svg>',
+ am:'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="7.2" y="2" width="1.6" height="12" rx=".8"/><rect x="2.8" y="4.4" width="10.4" height="3" rx=".8"/><rect x="4.9" y="8.6" width="6.2" height="3" rx=".8"/></svg>',
+ ar:'<svg viewBox="0 0 16 16" fill="currentColor"><rect x="12.4" y="2" width="1.6" height="12" rx=".8"/><rect x="3.5" y="4.4" width="7.5" height="3" rx=".8"/><rect x="6.4" y="8.6" width="4.6" height="3" rx=".8"/></svg>',
+ lock:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="3.5" y="7" width="9" height="6.2" rx="1.5"/><path d="M5.6 7V5.1a2.4 2.4 0 0 1 4.8 0V7"/></svg>',
+ unlock:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="3.5" y="7" width="9" height="6.2" rx="1.5"/><path d="M5.6 7V5.1a2.4 2.4 0 0 1 4.7-.6"/></svg>'
+};
+const DIST=[["start","Start"],["center","Center"],["end","End"],
+  ["space-between","Space Between"],["space-around","Space Around"],["space-evenly","Space Evenly"]];
+const clampN=v=>Math.max(0,Math.min(80,parseInt(v,10)||0));
+
+function selStack(){
+  const s=st[i];
+  if(s.sel.length!==1) return null;
+  const n=s.nodes[s.sel[0]];
+  return n.kind==="stack"?n:null;
+}
+function buildControls(){
+  const L=LEVELS[i], s=st[i], box=$("#controls");
+  box.innerHTML="";
+  const node=selStack();
+  const frozen = s.state==="done" || !node;
+  const p = node ? node.props : {...D};
+  const has=k=>L.open.includes(k) && !!node;
+
+  const row=(label,plus,content,live)=>{
+    const r=el("div","row"+((live&&!frozen)?"":" locked"));
+    const lb=el("label");
+    if(plus){const q=el("span","plus");q.textContent="⊕";lb.appendChild(q);}
+    lb.appendChild(document.createTextNode(label));
+    r.appendChild(lb); r.appendChild(content); box.appendChild(r);
+  };
+
+  /* Width / Height só fazem sentido num Stack aninhado */
+  if(node && !node.root && L.open.includes("size")){
+    [["w","Width"],["h","Height"]].forEach(([key,label])=>{
+      const sg=el("div","seg");
+      [["fit","Fit"],["fill","Fill"]].forEach(([v,t])=>{
+        const b=el("button",p[key]===v?"sel":""); b.textContent=t;
+        b.addEventListener("click",()=>set({[key]:v})); sg.appendChild(b);
+      });
+      row(label,false,sg,true);
+    });
+    box.appendChild(el("div","divider"));
+  }
+
+  const dir=el("div","seg");
+  [["h",SVG.h],["v",SVG.v]].forEach(([v,ic])=>{
+    const b=el("button",p.dir===v?"sel":""); b.innerHTML=ic; b.title=v==="h"?"Horizontal":"Vertical";
+    b.addEventListener("click",()=>set({dir:v})); dir.appendChild(b);
+  });
+  row("Direction",true,dir,has("dir"));
+
+  const sw=el("div","sel-wrap"), sel=el("select");
+  DIST.forEach(([v,t])=>{const o=el("option");o.value=v;o.textContent=t;if(p.dist===v)o.selected=true;sel.appendChild(o);});
+  sel.addEventListener("change",()=>set({dist:sel.value}));
+  sw.appendChild(sel); row("Distribute",true,sw,has("dist"));
+
+  const al=el("div","seg");
+  const icons=p.dir==="h"?[SVG.at,SVG.ac,SVG.ab]:[SVG.al,SVG.am,SVG.ar];
+  const titles=p.dir==="h"?["Top","Center","Bottom"]:["Left","Center","Right"];
+  ["start","center","end"].forEach((v,n)=>{
+    const b=el("button",p.align===v?"sel":""); b.innerHTML=icons[n]; b.title=titles[n];
+    b.addEventListener("click",()=>set({align:v})); al.appendChild(b);
+  });
+  row("Align",true,al,has("align"));
+
+  const wr=el("div","seg");
+  [[true,"Yes"],[false,"No"]].forEach(([v,t])=>{
+    const b=el("button",p.wrap===v?"sel":""); b.textContent=t;
+    b.addEventListener("click",()=>set({wrap:v})); wr.appendChild(b);
+  });
+  row("Wrap",false,wr,has("wrap"));
+
+  const gw=el("div","gaprow");
+  const gn=el("input","num"); gn.type="number"; gn.min=0; gn.max=80; gn.value=p.gap;
+  const gr=el("input"); gr.type="range"; gr.min=0; gr.max=80; gr.value=p.gap;
+  gn.addEventListener("input",()=>set({gap:clampN(gn.value)},true));
+  gr.addEventListener("input",()=>set({gap:clampN(gr.value)},true));
+  gw.appendChild(gn); gw.appendChild(gr);
+  row("Gap",true,gw,has("gap"));
+
+  const linked = node ? node.linked : true;
+  const pb=el("div","padbox"), pt=el("div","padtop");
+  const pn=el("input","num");
+  if(linked){pn.type="number";pn.min=0;pn.max=80;pn.value=p.pad[0];}
+  else{pn.type="text";pn.value="Mixed";pn.disabled=true;}
+  pn.addEventListener("input",()=>{const v=clampN(pn.value);set({pad:[v,v,v,v]},true);});
+  const lk=el("button","linkbtn"+(linked?" sel":"")); lk.innerHTML=linked?SVG.lock:SVG.unlock;
+  lk.title=linked?"Lados unidos — clica para separar":"Lados independentes";
+  lk.addEventListener("click",()=>{ if(node){node.linked=!node.linked; buildControls();} });
+  pt.appendChild(pn); pt.appendChild(lk); pb.appendChild(pt);
+  if(!linked){
+    const g4=el("div","pad4");
+    ["T","R","B","L"].forEach((t,n)=>{
+      const c=el("div","cell");
+      const inp=el("input","num"); inp.type="number"; inp.min=0; inp.max=80; inp.value=p.pad[n];
+      inp.addEventListener("input",()=>{const q=[...p.pad];q[n]=clampN(inp.value);set({pad:q},true);});
+      const sp=el("span"); sp.textContent=t;
+      c.appendChild(inp); c.appendChild(sp); g4.appendChild(c);
+    });
+    pb.appendChild(g4);
+  }
+  row("Padding",true,pb,has("pad"));
+
+  if(!node){
+    const t=el("div","tip");
+    t.style.marginTop="10px";
+    t.textContent="Estão várias camadas selecionadas. As propriedades de Layout são de um Stack — seleciona um Stack (ou o Frame) para as editares.";
+    box.appendChild(t);
+  }
+}
+function set(patch,keepFocus){
+  const s=st[i], node=selStack();
+  if(!node || s.state==="done") return;
+  Object.assign(node.props,patch);
+  repaintPlay();
+  const a=document.activeElement;
+  if(keepFocus && a && a.tagName==="INPUT"){
+    const gr=a.closest(".gaprow");
+    if(gr) [...gr.children].forEach(c=>{if(c!==a)c.value=node.props.gap;});
+  }else buildControls();
+  $("#msg").className="msg";
+}
+
+/* ============================================================
+   9. VERIFICAÇÃO — compara posições dos cartões-folha
+   ============================================================ */
+function leafPos(host){
+  const f=$("#frame").getBoundingClientRect(), out={};
+  host.querySelectorAll("[data-ci]").forEach(n=>{
+    const r=n.getBoundingClientRect();
+    out[n.dataset.ci]={x:(r.left-f.left)/scale, y:(r.top-f.top)/scale};
+  });
+  return out;
+}
+function match(){
+  const g=leafPos($("#ghost")), p=leafPos($("#play"));
+  const ks=Object.keys(g);
+  if(ks.length!==Object.keys(p).length) return false;
+  return ks.every(k=>p[k] && Math.abs(g[k].x-p[k].x)<=2 && Math.abs(g[k].y-p[k].y)<=2);
+}
+function check(){
+  const s=st[i];
+  if(match()){
+    s.state="done"; s.pts=Math.max(FLOOR,BASE-s.fails*PEN); render();
+  }else{
+    s.fails++;
+    const m=$("#msg"); m.className="msg bad on";
+    m.textContent=`Ainda não. Compara camada a camada com o contorno tracejado — alguma está fora do alvo. (−${PEN} pts)`;
+    hud();
+  }
+}
+function cssBlock(p){
+  return [["display","flex"],["flex-direction",p.dir==="h"?"row":"column"],
+    ["justify-content",toCss(p).justifyContent],["align-items",toCss(p).alignItems],
+    ["flex-wrap",p.wrap?"wrap":"nowrap"],["gap",p.gap+"px"],["padding",p.pad.map(v=>v+"px").join(" ")]]
+    .map(([k,v])=>`<span class="p">${k}</span>: <span class="v">${v}</span>;`).join("\n");
+}
+function showWin(){
+  const s=st[i], L=LEVELS[i];
+  const m=$("#msg"); m.className="msg good on";
+  m.textContent=`Certo. +${s.pts} pontos ${s.fails?`(${s.fails} tentativa${s.fails>1?"s":""} falhada${s.fails>1?"s":""})`:"— à primeira."}`;
+  const body=$("#rev-body"); body.innerHTML="";
+  const stacks=[];
+  (function walk(id){
+    const n=solCache.nodes[id];
+    if(n.kind!=="stack") return;
+    stacks.push(n); n.children.forEach(walk);
+  })(solCache.root);
+  stacks.forEach((n,k)=>{
+    const t=el("div","rt"+(k?" more":"")); t.textContent="O mesmo em CSS — "+n.name;
+    const pre=el("pre");
+    let code=cssBlock(n.props);
+    if(!n.root && n.props.w==="fill") code+='\n<span class="c">/* Width: Fill */</span>\n<span class="p">align-self</span>: <span class="v">stretch</span>;';
+    pre.innerHTML=code;
+    body.appendChild(t); body.appendChild(pre);
+  });
+  $("#map").innerHTML=[
+    "<b>Direction</b> → <code>flex-direction</code>",
+    "<b>Distribute</b> → <code>justify-content</code>",
+    "<b>Align</b> → <code>align-items</code>",
+    "<b>Wrap</b> → <code>flex-wrap</code>",
+    "<b>Gap</b> → <code>gap</code> &nbsp;·&nbsp; <b>Padding</b> → <code>padding</code>",
+    "<b>Stack dentro de Stack</b> → <code>&lt;div&gt;</code> com o seu próprio <code>display:flex</code>"
+  ].join("<br>");
+  $("#reveal").className="reveal on";
+}
+
+/* ============================================================
+   10. NAVEGAÇÃO
+   ============================================================ */
+function buildActions(){
+  const s=st[i], a=$("#acts"); a.innerHTML="";
+  const prev=el("button","arrow"); prev.textContent="←"; prev.title="Nível anterior";
+  prev.disabled=i===0; prev.addEventListener("click",()=>{if(i>0){i--;render();}});
+  a.appendChild(prev);
+  if(s.state==="done"){
+    const nx=el("button","next"); nx.textContent=i<N-1?"Seguinte →":"Ver resultado";
+    nx.addEventListener("click",next); a.appendChild(nx);
+  }else{
+    const sk=el("button"); sk.textContent="Saltar"; sk.addEventListener("click",doSkip); a.appendChild(sk);
+    const ck=el("button","check"); ck.textContent="Verificar"; ck.addEventListener("click",check); a.appendChild(ck);
+    if(i<N-1){
+      const fw=el("button","arrow"); fw.textContent="→"; fw.title="Nível seguinte";
+      fw.addEventListener("click",()=>{i++;render();}); a.appendChild(fw);
+    }
+  }
+}
+function paintDots(){
+  const d=$("#dots"); d.innerHTML="";
+  st.forEach((s,n)=>{
+    const b=el("button","dot"+(s.state==="done"?" done":s.state==="skip"?" skip":"")+(n===i?" now":""));
+    b.textContent=n+1; b.title=`Nível ${n+1}`;
+    b.addEventListener("click",()=>{i=n;render();});
+    d.appendChild(b);
+  });
+  d.children[i]?.scrollIntoView({block:"nearest",inline:"center"});
+}
+function hud(){ $("#t-solved").textContent=solvedN(); $("#t-score").textContent=totalP(); }
+function doSkip(){
+  const s=st[i];
+  if(s.state==="open"){s.state="skip";s.pts=0;}
+  if(i<N-1){i++;render();} else finish();
+}
+function next(){ if(i<N-1){i++;render();} else finish(); }
+
+/* ============================================================
+   11. FIM + CLASSIFICAÇÃO
+   ============================================================ */
+async function finish(){
+  const done=solvedN(), miss=N-done, pts=totalP();
+  const fails=st.reduce((a,s)=>a+s.fails,0);
+  $("#e-score").textContent=pts; $("#e-solved").textContent=done;
+  $("#e-skipped").textContent=miss; $("#e-tries").textContent=fails;
+  show("s-end");
+  const me={name:user.name,cls:user.cls,score:pts,solved:done,skipped:miss,at:Date.now()};
+  if(!sent){ sent=true; await save(me); }
+  await board(me);
+}
+async function save(e){
+  if(db){
+    try{ await fs.addDoc(fs.collection(db,"scores"),{...e,at:fs.serverTimestamp()}); return; }
+    catch(err){ console.warn("Falha a gravar no Firestore.",err); }
+  }
+  const l=JSON.parse(localStorage.getItem("stack-scores")||"[]");
+  l.push(e); localStorage.setItem("stack-scores",JSON.stringify(l));
+}
+async function board(me){
+  const body=$("#lb-body"); let rows=[], mode="";
+  if(db){
+    try{
+      const q=fs.query(fs.collection(db,"scores"),fs.orderBy("score","desc"),fs.limit(30));
+      (await fs.getDocs(q)).forEach(d=>rows.push(d.data()));
+      mode="todas as turmas";
+    }catch(err){ console.warn(err); }
+  }
+  if(!rows.length){
+    rows=JSON.parse(localStorage.getItem("stack-scores")||"[]");
+    mode=db?"local — sem ligação":"local — só neste dispositivo";
+  }
+  $("#lb-mode").textContent=mode;
+  rows.sort((a,b)=>b.score-a.score||b.solved-a.solved);
+  if(!rows.length){ body.innerHTML='<div class="loading">Ainda sem resultados.</div>'; return; }
+  let marked=false;
+  const t=el("table");
+  t.innerHTML='<thead><tr><th></th><th>Nome</th><th>Turma</th><th>Res.</th><th class="pts">Pontos</th></tr></thead>';
+  const tb=el("tbody");
+  rows.slice(0,30).forEach((r,n)=>{
+    const isMe=!marked && r.name===me.name && r.cls===me.cls && r.score===me.score;
+    if(isMe) marked=true;
+    const tr=el("tr",isMe?"me":"");
+    tr.innerHTML=`<td class="pos">${n+1}</td><td>${esc(r.name)}</td><td>${esc(r.cls)}</td>`+
+                 `<td>${r.solved}/${N}</td><td class="pts">${r.score}</td>`;
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); body.innerHTML=""; body.appendChild(t);
+}
+function esc(s){return String(s).replace(/[<>&"]/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;"}[c]));}
+$("#a-again").addEventListener("click",()=>{sent=false;show("s-start");});
+</script>
+</body>
+</html>
